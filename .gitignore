@@ -1,0 +1,9 @@
+dataset/wavs/
+dataset/metadata.csv
+*.onnx
+*.onnx.json
+*.ckpt
+__pycache__/
+*.nvda-addon
+android/app/build/
+android/.gradle/

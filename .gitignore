@@ -1,5 +1,3 @@
-dataset/wavs/
-dataset/metadata.csv
 *.onnx
 *.onnx.json
 *.ckpt

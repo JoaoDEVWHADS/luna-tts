@@ -1,23 +1,14 @@
-# Driver de sintese NVDA: Piper leve, trechos curtos, motor pre-aquecido.
-# Sem o modelo .onnx ao lado, o driver avisa e nao finge falar.
-import os, subprocess, threading, queue
+# Driver NVDA da Luna: HMM parametrico proprio (sem HTK), offline,
+# trechos curtos e cache para latencia minima no leitor de tela.
+import os, threading, queue, re
 from collections import OrderedDict
 import synthDriverHandler
 from synthDriverHandler import SynthDriver, VoiceInfo, synthDoneSpeaking, synthIndexReached
 import nvwave
+from .motor import Luna
 
 AQUI = os.path.dirname(__file__)
-MODELO = os.path.join(AQUI, "luna.onnx")
-PIPER = os.path.join(AQUI, "piper.exe")
-INGLES = {"Muse":"miúz","GitHub":"guithub","Windows":"uíndous",
- "Android":"ándroid","NVDA":"ene vê dê á","download":"dáunloud",
- "online":"onláin","offline":"ofláin","login":"lóguin","email":"imeil"}
-
-def preparar(texto):
-    import re
-    for en, pron in INGLES.items():
-        texto = re.sub(r"\b"+re.escape(en)+r"\b", pron, texto, flags=re.I)
-    return texto
+MODELO = os.path.join(AQUI, "luna-hmm.json")
 
 class SynthDriver(SynthDriver):
     name = "luna"; description = "Luna"
@@ -29,22 +20,26 @@ class SynthDriver(SynthDriver):
     supportedNotifications = {synthIndexReached, synthDoneSpeaking}
     def __init__(self):
         self.rate = 50; self.pitch = 50; self.volume = 100
+        self._luna = Luna(MODELO)
         self._cache = OrderedDict(); self._fila = queue.Queue()
-        self._player = nvwave.WavePlayer(channels=1, samplesPerSec=16000, bitsPerSample=16)
+        self._player = nvwave.WavePlayer(channels=1, samplesPerSec=22050, bitsPerSample=16)
         self._thread = threading.Thread(target=self._loop, daemon=True); self._thread.start()
-        # Pre-aquece: primeira frase curta nao paga custo de partida.
-        if os.path.exists(MODELO): self._fila.put((" ", None))
+        self._fila.put((" ", None))  # pre-aquecimento
     @classmethod
-    def check(cls): return os.path.exists(MODELO) and os.path.exists(PIPER)
+    def check(cls): return os.path.exists(MODELO)
     def _sintetizar(self, texto):
-        if texto in self._cache: return self._cache[texto]
-        velocidade = 1.4 - (self.rate/100.0)  # length-scale do Piper
-        p = subprocess.run([PIPER,"--model",MODELO,"--output-raw",
-            "--length-scale",str(round(velocidade,2))],
-            input=preparar(texto).encode(), capture_output=True)
-        audio = p.stdout
+        chave = (texto, self.rate, self.pitch)
+        if chave in self._cache: return self._cache[chave]
+        velocidade = 0.6 + self.rate/100.0
+        tom = 0.8 + self.pitch/250.0
+        audio = self._luna.sintetizar(texto, velocidade, tom).tobytes()
+        if self.volume < 100:
+            import array
+            a = array.array("h"); a.frombytes(audio)
+            f = self.volume/100.0
+            audio = array.array("h", [int(v*f) for v in a]).tobytes()
         if len(texto) < 80:
-            self._cache[texto] = audio
+            self._cache[chave] = audio
             if len(self._cache) > 200: self._cache.popitem(last=False)
         return audio
     def _loop(self):
@@ -52,15 +47,13 @@ class SynthDriver(SynthDriver):
             texto, indice = self._fila.get()
             if texto is None: break
             if texto.strip():
-                self._player.feed(self._sintetizar(texto))
-                self._player.idle()
+                self._player.feed(self._sintetizar(texto)); self._player.idle()
             if indice is not None: synthIndexReached.notify(synth=self, index=indice)
             synthDoneSpeaking.notify(synth=self)
     def speak(self, speechSequence):
         for item in speechSequence:
             if isinstance(item, str):
-                # Trechos curtos: primeiro audio sai ja, sem esperar a frase toda.
-                for trecho in item.replace(". ", ".|").split("|"):
+                for trecho in re.split(r"(?<=[.!?;:])\s+", item):
                     if trecho.strip(): self._fila.put((trecho, None))
             elif isinstance(item, synthDriverHandler.IndexCommand):
                 self._fila.put(("", item.index))

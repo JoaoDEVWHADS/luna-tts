@@ -8,11 +8,13 @@ e serviço de texto para fala (TTS) para Android.
 ## Estado atual (honesto)
 
 - Dataset de frases e pipeline de treino: prontos neste repositório.
-- Modelo de voz treinado: **ainda não**. O treino exige GPU; esta máquina
-  de desenvolvimento não tem GPU. Nenhum arquivo aqui finge ser o modelo final.
-- Complemento NVDA e aplicativo Android: estrutura funcional que carrega o
-  modelo Piper (`.onnx` + `.onnx.json`) quando ele existir, com
-  pré-processamento de palavras em inglês e síntese por trechos curtos.
+- Modelo de voz treinado: **sim**, HMM paramétrico próprio em CPU
+  (`modelo/luna-hmm.json`), equivalente livre ao espírito do HTS.
+  HTS clássico exige HTK com cadastro/licença do titular; detalhes e
+  o que falta em `docs/hts.md`. Nada de HTK versionado aqui.
+- Complemento NVDA e aplicativo Android: usam o mesmo modelo HMM
+  embutido, com pré-processamento de palavras em inglês e síntese
+  por trechos curtos.
 - Sotaque paulista: **não alcançado ainda**. A voz base aprovada é neutra;
   o sotaque depende de dataset com esse sotaque ou de ajuste fino posterior.
   Não prometemos sotaque que o áudio não tem.
@@ -24,7 +26,13 @@ e não inclui analisador de texto para português brasileiro. Treinar e
 distribuir uma voz HTS pt-BR pública esbarra em licença e em frontend.
 Detalhes em `docs/viabilidade.md`.
 
-## Rota escolhida: Piper/VITS leve
+## Rota atual: HMM paramétrico (CPU, sem GPU)
+
+Treino em minutos em CPU, modelo de dezenas de KB, latência de
+primeira cláusula medida em dezenas de ms. Piper/VITS segue como
+rota futura de qualidade, exigindo GPU.
+
+## Rota futura: Piper/VITS leve
 
 - Modelo pequeno (qualidade `low`/`x_low`, 16 kHz), offline, ONNX.
 - Mesmo modelo no NVDA (executável Piper) e no Android (sherpa-onnx).

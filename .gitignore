@@ -5,3 +5,6 @@ __pycache__/
 *.nvda-addon
 android/app/build/
 android/.gradle/
+
+# Dataset da Luna fica fora do repositorio (copia privada local)
+dataset/

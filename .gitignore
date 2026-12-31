@@ -8,3 +8,6 @@ android/.gradle/
 
 # Dataset da Luna fica fora do repositorio (copia privada local)
 dataset/
+
+# Rotulos gerados do dataset privado local
+labels/
